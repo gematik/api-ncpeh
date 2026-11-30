@@ -465,7 +465,7 @@ components:
         - $ref: './subdomains.yaml#/subdomains/transaction-handling-eped-b' 
       x-gem-medical-personal-information: false
       description: "einzelne Richtlinie für die Durchführung von Land-B-Vorgängen"
-      required: [id]
+      required: [id, PolicyType, PolicyDefinition]
       properties:
         id: { type: string, format: uuid }
         PolicyType: { type: string }

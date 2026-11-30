@@ -1,0 +1,214 @@
+@startuml
+'!pragma teoz true
+!pragma PLS 8192
+skinparam maxMessageSize 250
+autonumber
+hide unlinked
+
+actor "LE-DE" as User
+box "EU-Webportal" #AliceBlue
+    participant "WebApp\n**(ASL-Client)**" as WebApp
+end box
+box "Hilfsmittel der gematik" #WhiteSmoke
+    participant "gematik\nAuthenticator" as AuthApp
+    participant "Konnektor" as Konnektor
+    participant "IDP-Dienst" as IDP
+end box
+box "NCPeH-Proxy" #FloralWhite
+    participant "HTTP-Proxy\n**(ASL-Server / ASL-Client)**" as Proxy
+    participant "Auth-Service" as AuthService
+end box
+participant "NCPeH-FD\n**(ASL-Server)**" as NCPeH
+
+
+== Vorbedingungen ==
+group#Gold ref
+    WebApp -> NCPeH: TUC "Etablierung der ASL-Kommunikation zwischen EU-Webportal und NCPeH-FD"
+end
+
+AuthService -> WebApp: ncpehprx_access_token erhalten
+activate WebApp #LightSeaGreen
+
+AuthService -> Proxy: IdA_raw erhalten
+activate Proxy
+
+== Backend-Zugriff zum NCPeH-FD über zweiteiligen ASL-Kanal mit DPoP-Absicherung ==
+
+note over WebApp, NCPeH
+    Syntaxhinweise:
+    * Typ-Identifier-Suffix mit Bezug zu ASL-Kanal 1: _1
+    * Typ-Identifier-Suffix mit Bezug zu ASL-Kanal 2: _2
+end note
+
+
+|||
+loop jeder weitere API-Request
+    User -> WebApp: mit Szenario-Workflow interagieren, der API-Requests auslöst
+    group Aufruf/Nutzung durch funktionale Use Cases
+        WebApp ->o WebApp: {Autorisierter innerer Request (Payload: HTTP-Methode, Pfad /api_xyz, Body)}
+    end
+    WebApp -> WebApp: Inneren Request für ASL-Kanal 1 mit AES/GCM verschlüsseln (Payload, K2_c2s_app_data_1):Chiffrat_1
+
+
+    group#GreenYellow Standard-Request (über ASL-Kanal 1)
+
+        WebApp -> WebApp: DPoP-Proof JWT generieren (PrK, ...): DPoP-Token
+        note right
+            DPoP-Token enthält Claim ""ath"" mit Hash von
+            ncpehprx_access_token zwecks Bindungsprüfung
+            sowie ""htm"" und ""htu"" für den Endpunkt.
+        end note
+
+        WebApp -> Proxy: POST /<ASL-Channel-ID-1> mit Header:\n""Authorization: DPoP <ncpehprx_access_token>""\n""DPoP: <DPoP-Token>""\nund Payload: ""<Chiffrat_1>""
+        note right #DodgerBlue
+            Definition {Default-Auth-Header}:
+            ""Authorization: DPoP <ncpehprx_access_token>""
+            ""DPoP: <DPoP-Token>""
+        end note
+        note left
+            Chiffrat_1 gemäß
+            A_26927-* (ASL-Kanal 1)
+        end note
+        Proxy -> Proxy: ncpehprx_access_token validieren (ncpehprx_access_token, GatewayPolicies)
+        note left
+            Validierungsschritte u.a.:
+            * Signaturprüfung, Ablaufzeit (exp), Audience (aud), Scopes
+        end note
+        Proxy -> Proxy: DPoP-Token validieren (DPoP-Token, PuK, ath, htm, htu, jti, ...)
+        note left
+            Validierungsschritte u.a.:
+            * Signaturprüfung mit PuK aus DPoP-Token Header
+            (Prüfung gegen Hash aus Confirmation-Claim ""cnf.jkt"" im ncpehprx_access_token)
+            * Berechnung Hash von ncpehprx_access_token und Vergleich mit ""ath"" Claim
+            * Prüfung von ""htm"", ""htu"", ""iat"" und Replay-Schutz (""jti"")
+        end note
+    end
+
+    opt Falls kein ProxySessionTupel für diese Session gespeichert
+        Proxy -> Proxy: IdA_raw initial validieren (Signatur, Ablaufzeit) und mit ASL-Kanälen verknüpfen
+        Proxy -> Proxy: Speichere für die Dauer der Gültigkeit der IdA_raw als ProxySessionTupel (ncpehprx_access_token, IdA_raw, ASL-Channel-ID-1, ASL-Channel-ID-2)
+        note left #Yellow
+            Domänenobjekt:
+            ""ProxySessionTupel""
+            Verknüpft Auth-Kontext mit beiden
+            ASL-Kanälen (Kanal-Mapping 1 <-- --> 2)
+        end note
+        activate Proxy #LightSeaGreen
+    end
+    Proxy -> Proxy: ProxySessionTupel und Kanalbindung validieren (ncpehprx_access_token, IdA_raw, ASL-Channel-ID-1, ASL-Channel-ID-2, GatewayPolicies)
+    note left #Yellow
+        Domänenobjekt:
+        ""GatewayPolicies""
+    end note
+    hnote right
+        Dauer der gemeinsamen Session: 4h
+        Prüft Bindung von ncpehprx_access_token
+        an ASL-Channel-ID-1 sowie Zuordnung
+        zu ASL-Channel-ID-2
+    end note
+
+    Proxy -> Proxy: Payload des Request-Bodys aus ASL-Kanal 1 entschlüsseln (Chiffrat_1, K2_c2s_app_data_1):Payload_decrypted
+    note left
+        Validierungsschritte ASL-Kanal 1:
+        * Prüfung AES-GCM Authentication Tag
+        * Prüfung Request-/IV-Zähler (Replay-Schutz)
+    end note
+
+    Proxy -> Proxy: Entschlüsselten inneren Request auswerten und Prüfregeln anwenden (Payload_decrypted, IdA_raw, GatewayPolicies)
+
+    alt Validierung erfolgreich: Tokens, ProxySessionTupel, Chiffrat_1 und innerer Request gültig
+        Proxy -> Proxy: Inneren Request inkl. IdA_raw für ASL-Kanal 2 mit AES/GCM verschlüsseln (Payload_decrypted, IdA_raw, K2_c2s_app_data_2):Chiffrat_2
+        note left
+            IdA_raw wird als innerer Header eingebettet
+            und durch ASL-Kanal 2 geschützt übertragen
+            (Chiffrat_2 gemäß A_26927-*)
+        end note
+        Proxy -> NCPeH: POST /<ASL-Channel-ID-2> mit Payload: ""<Chiffrat_2>""
+        activate NCPeH
+
+        NCPeH -> NCPeH: Payload des Request-Bodys aus ASL-Kanal 2 entschlüsseln (Chiffrat_2, K2_c2s_app_data_2):Payload_decrypted, IdA_raw
+        note left
+            Validierungsschritte ASL-Kanal 2:
+            * Prüfung AES-GCM Authentication Tag
+            * Prüfung Request-/IV-Zähler (Kanal 2)
+        end note
+        NCPeH -> NCPeH: Non-Repudiation of Receipt erstellen()
+        opt Falls kein FDSessionTupel aus\nIdA_raw, IdentityAssertion und ASL-Channel-ID-2 gespeichert
+            NCPeH -> NCPeH: Token validieren (IdA_raw)
+            NCPeH -> NCPeH: Attribute extrahieren (IdA_raw): IdA_Claims
+            NCPeH -> NCPeH: Attribute transkodieren (IdA_Claims):Transkodierte_Attribute
+            NCPeH -> NCPeH: IdentityAssertion generieren und signieren (NCPeH_PrK_SEAL, Transkodierte_Attribute): IdentityAssertion
+            note left #Yellow
+                Domänenobjekt:
+                ""IdentityAssertion""
+            end note
+
+            NCPeH -> NCPeH: Speichere für die Dauer der Gültigkeit der IdentityAssertion als FDSessionTupel (IdA_raw, IdentityAssertion, ASL-Channel-ID-2)
+            note left #Yellow
+                Domänenobjekt:
+                ""FDSessionTupel""
+                Bindet IdA_raw u. IdentityAssertion
+                an ASL-Channel-ID-2
+            end note
+            activate NCPeH #LightSeaGreen
+            NCPeH -> NCPeH: HP Assurance Audit Trail Eintrag erstellen()
+            note left #Yellow
+                Domänenobjekt:
+                ""AuditTrailEntry""
+            end note
+        end
+        NCPeH -> NCPeH: FDSessionTupel (IdA_raw, IdentityAssertion, ASL-Channel-ID-2) und Kanalbindung validieren
+        group Aufruf/Nutzung durch funktionale\nUse Cases abgeschlossen
+            NCPeH o-> NCPeH: {Autorisierter Request abgeschlossen (Payload_decrypted)}
+        end
+
+        group Detailverarbeitung siehe funktionale Use Cases
+            NCPeH ->o NCPeH: {Payloadverarbeitung (Payload_decrypted)}
+            activate NCPeH #LightYellow
+            NCPeH o-> NCPeH: {Payloadverarbeitung abgeschlossen (Payload_decrypted)}
+            deactivate NCPeH
+        end
+        group Aufruf/Nutzung durch funktionale Use Cases
+            NCPeH ->o NCPeH: {Autorisierter Response (Response_decrypted)}
+        end
+        NCPeH -> NCPeH: API-Antwort für ASL-Kanal 2 verschlüsseln (Response_decrypted, K2_s2c_app_data_2):Chiffrat_resp_2
+        note left
+            Chiffrat_resp_2 gemäß A_26930-*
+        end note
+
+        NCPeH --> Proxy: 200 OK mit Payload: ""<Chiffrat_resp_2>""
+        deactivate NCPeH
+        deactivate NCPeH
+
+        Proxy -> Proxy: Payload des Response-Bodys aus ASL-Kanal 2 entschlüsseln (Chiffrat_resp_2, K2_s2c_app_data_2):Response_decrypted
+        note left
+            Prüfung AES-GCM Auth-Tag und
+            Response-Zähler für ASL-Kanal 2
+        end note
+        Proxy -> Proxy: Entschlüsselte Response auswerten und Regeln anwenden (Response_decrypted, GatewayPolicies)
+        Proxy -> Proxy: API-Antwort für ASL-Kanal 1 verschlüsseln (Response_decrypted, K2_s2c_app_data_1):Chiffrat_resp_1
+        note left
+            Chiffrat_resp_1 gemäß A_26930-*
+        end note
+
+        Proxy --> WebApp: 200 OK mit Payload: ""<Chiffrat_resp_1>""
+
+        WebApp -> WebApp: Payload des Response-Bodys aus ASL-Kanal 1 entschlüsseln (Chiffrat_resp_1, K2_s2c_app_data_1):Response_decrypted
+        group Aufruf/Nutzung durch funktionale\nUse Cases abgeschlossen
+            WebApp o-> WebApp: {Autorisierter Response abgeschlossen (Response_decrypted)}
+        end
+        
+    else #MistyRose Validierung fehlgeschlagen: Token, ProxySessionTupel, Chiffrat_1 oder innerer Request ungültig
+        Proxy --> WebApp: 403 Forbidden
+    note right
+        Payload erreicht NCPeH-FD nie
+    end note
+        deactivate Proxy
+        WebApp -> WebApp: Benutzer abgemeldet
+        deactivate WebApp
+    end
+    deactivate Proxy
+end
+    |||
+|||
+@enduml

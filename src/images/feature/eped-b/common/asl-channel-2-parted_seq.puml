@@ -1,0 +1,130 @@
+@startuml
+!pragma PLS 8192
+
+autonumber
+skinparam maxMessageSize 300
+hide unlinked
+
+box "EU-Webportal" #AliceBlue
+  participant "WebApp\n**(ASL-Client)**" as WebApp
+  participant "Browser" as Browser
+  participant "Webserver" as Webserver
+end box
+box "NCPeH-Proxy" #FloralWhite
+    participant "HTTP-Proxy\n**(ASL-Server / ASL-Client)**" as Proxy
+    participant "Auth-Service" as AuthService
+end box
+participant "NCPeH-FD\n**(ASL-Server)**" as NCPeH
+
+== ASL-Handshake 1: WebApp (ASL-Client) <-> HTTP-Proxy (ASL-Server) ==
+
+hnote over WebApp #DarkTurquoise
+  M1 Message (ASL-Kanal 1):
+end note
+note over WebApp
+  Clientspezifische, zufällige Schlüssel (KEMs)
+  für ASL-Kanal 1 werden generiert und in M1 verpackt.
+end note
+WebApp -> Proxy: POST /ASL mit CBOR-codierter Payload: ""{MessageType: "M1", ECDH_PK, Kyber768_PK}""
+activate WebApp
+activate Proxy
+note over Proxy
+  HTTP-Proxy terminiert den ersten ASL-Kanal
+  und agiert gegenüber der WebApp als ASL-Server.
+end note
+Proxy -> Proxy: P-256/Kyber768-Geheimnis generieren (ECDH_PK, Kyber768_PK):ECDH_ct, Kyber768_ct
+Proxy -> Proxy: K1-Keys für ASL-Kanal 1 berechnen:K1_c2s, K1_s2c
+Proxy -> Proxy: VAU Keys des HTTP-Proxy verschlüsseln(K1_s2c):AEAD_ct
+
+hnote over Proxy #DarkTurquoise
+  M2 Message (ASL-Kanal 1):
+end note
+
+Proxy --> WebApp: Response mit Header: ZETA-ASL-CID: <ASL-Channel-ID-1> und CBOR-codierter Payload: ""{MessageType: "M2", ECDH_ct, Kyber768_ct, AEAD_ct}""
+deactivate Proxy
+
+WebApp -> WebApp: K1-Keys für ASL-Kanal 1 berechnen:K1_c2s, K1_s2c
+WebApp -> WebApp: AEAD_ct entschlüsseln und VAU-Signatur des HTTP-Proxy verifizieren (AEAD_ct, ...)
+note right
+  AEAD_ct = "Transskript des Clients (ASL-Kanal 1)"
+end note
+WebApp -> WebApp: Geheimnisse aufbereiten, kapseln, konkatenieren, hashen:AEAD_ct, AEAD_ct_key_confirmation
+WebApp -> WebApp: K2-Keys für ASL-Kanal 1 durch Schlüsselableitung berechnen:K2_c2s_app_data, K2_s2c_app_data
+
+hnote over WebApp #DarkTurquoise
+  M3 Message (ASL-Kanal 1):
+end note
+
+WebApp -> Proxy: POST /<ASL-Channel-ID-1> mit CBOR-codierter Payload: ""{MessageType: "M3", AEAD_ct, AEAD_ct_key_confirmation}""
+activate Proxy
+Proxy -> Proxy: Geheimnisse entkapseln/entschlüsseln(AEAD_ct, VAU_PrK):AEAD_ct
+Proxy -> Proxy: Transkript des Clients verifizieren und Key Confirmation berechnen (AEAD_ct):AEAD_ct_key_confirmation
+Proxy -> Proxy: K2-Keys für ASL-Kanal 1 durch Schlüsselableitung berechnen:K2_c2s_app_data, K2_s2c_app_data
+
+hnote over Proxy #DarkTurquoise
+  M4 Message (ASL-Kanal 1):
+end note
+
+Proxy --> WebApp: Response mit Header: ZETA-ASL-CID: <ASL-Channel-ID-1> und CBOR-codierter Payload: ""{MessageType: "M4", AEAD_ct_key_confirmation}""
+deactivate Proxy
+deactivate WebApp
+
+hnote over WebApp, Proxy #DarkTurquoise
+  ASL-Kanal 1 (WebApp <-> HTTP-Proxy) ist nun etabliert. K2-Schlüssel für ASL-Kanal 1 sind vorhanden.
+end note
+
+== ASL-Handshake 2: HTTP-Proxy (ASL-Client) <-> NCPeH-FD (ASL-Server) ==
+
+hnote over Proxy #AquaMarine
+  M1 Message (ASL-Kanal 2):
+end note
+note over Proxy
+  HTTP-Proxy agiert nun als ASL-Client gegenüber dem NCPeH-FD.
+  Clientspezifische, zufällige Schlüssel (KEMs)
+  für ASL-Kanal 2 werden generiert und in M1 verpackt.
+end note
+Proxy -> NCPeH: POST /ASL mit CBOR-codierter Payload: ""{MessageType: "M1", ECDH_PK, Kyber768_PK}""
+activate Proxy
+activate NCPeH
+NCPeH -> NCPeH: P-256/Kyber768-Geheimnis generieren (ECDH_PK, Kyber768_PK):ECDH_ct, Kyber768_ct
+NCPeH -> NCPeH: K1-Keys für ASL-Kanal 2 berechnen:K1_c2s, K1_s2c
+NCPeH -> NCPeH: VAU Keys des NCPeH-FD verschlüsseln(K1_s2c):AEAD_ct
+
+hnote over NCPeH #AquaMarine
+  M2 Message (ASL-Kanal 2):
+end note
+
+NCPeH --> Proxy: Response mit Header: ZETA-ASL-CID: <ASL-Channel-ID-2> und CBOR-codierter Payload: ""{MessageType: "M2", ECDH_ct, Kyber768_ct, AEAD_ct}""
+deactivate NCPeH
+
+Proxy -> Proxy: K1-Keys für ASL-Kanal 2 berechnen:K1_c2s, K1_s2c
+Proxy -> Proxy: AEAD_ct entschlüsseln und VAU-Signatur des NCPeH-FD verifizieren (AEAD_ct, ...)
+note right
+  AEAD_ct = "Transskript des Clients (ASL-Kanal 2)"
+end note
+Proxy -> Proxy: Geheimnisse aufbereiten, kapseln, konkatenieren, hashen:AEAD_ct, AEAD_ct_key_confirmation
+Proxy -> Proxy: K2-Keys für ASL-Kanal 2 durch Schlüsselableitung berechnen:K2_c2s_app_data, K2_s2c_app_data
+
+hnote over Proxy #AquaMarine
+  M3 Message (ASL-Kanal 2):
+end note
+
+Proxy -> NCPeH: POST /<ASL-Channel-ID-2> mit CBOR-codierter Payload: ""{MessageType: "M3", AEAD_ct, AEAD_ct_key_confirmation}""
+activate NCPeH
+NCPeH -> NCPeH: Geheimnisse entkapseln/entschlüsseln(AEAD_ct, VAU_PrK):AEAD_ct
+NCPeH -> NCPeH: Transkript des Clients verifizieren und Key Confirmation berechnen (AEAD_ct):AEAD_ct_key_confirmation
+NCPeH -> NCPeH: K2-Keys für ASL-Kanal 2 durch Schlüsselableitung berechnen:K2_c2s_app_data, K2_s2c_app_data
+
+hnote over NCPeH #AquaMarine
+  M4 Message (ASL-Kanal 2):
+end note
+
+NCPeH --> Proxy: Response mit Header: ZETA-ASL-CID: <ASL-Channel-ID-2> und CBOR-codierter Payload: ""{MessageType: "M4", AEAD_ct_key_confirmation}""
+deactivate NCPeH
+deactivate Proxy
+
+hnote over Proxy, NCPeH #AquaMarine
+  ASL-Kanal 2 (HTTP-Proxy <-> NCPeH-FD) ist nun etabliert. K2-Schlüssel für ASL-Kanal 2 sind vorhanden.
+end note
+
+@enduml
