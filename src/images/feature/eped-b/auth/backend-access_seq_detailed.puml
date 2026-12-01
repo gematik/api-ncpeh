@@ -114,7 +114,19 @@ loop jeder weitere API-Request
         * Prüfung Request-/IV-Zähler (Replay-Schutz)
     end note
 
-    Proxy -> Proxy: Entschlüsselten inneren Request auswerten und Prüfregeln anwenden (Payload_decrypted, IdA_raw, GatewayPolicies)
+    group Aufruf/Nutzung durch funktionale\nUse Cases abgeschlossen
+        Proxy o-> Proxy: {Autorisierter Request abgeschlossen (Payload_decrypted)}
+    end
+
+    group Detailverarbeitung siehe funktionale Use Cases
+        Proxy ->o Proxy: {Payloadverarbeitung (Payload_decrypted)}
+        activate Proxy #LightYellow
+        Proxy -> Proxy: Entschlüsselten inneren Request auswerten und GatewayPolicies anwenden (Payload_decrypted, IdA_raw, GatewayPolicies)
+        Proxy o-> Proxy: {Payloadverarbeitung abgeschlossen (Payload_decrypted)}
+        deactivate Proxy
+    end
+
+
 
     alt Validierung erfolgreich: Tokens, ProxySessionTupel, Chiffrat_1 und innerer Request gültig
         Proxy -> Proxy: Inneren Request inkl. IdA_raw für ASL-Kanal 2 mit AES/GCM verschlüsseln (Payload_decrypted, IdA_raw, K2_c2s_app_data_2):Chiffrat_2
@@ -158,6 +170,7 @@ loop jeder weitere API-Request
             end note
         end
         NCPeH -> NCPeH: FDSessionTupel (IdA_raw, IdentityAssertion, ASL-Channel-ID-2) und Kanalbindung validieren
+
         group Aufruf/Nutzung durch funktionale\nUse Cases abgeschlossen
             NCPeH o-> NCPeH: {Autorisierter Request abgeschlossen (Payload_decrypted)}
         end
@@ -168,6 +181,7 @@ loop jeder weitere API-Request
             NCPeH o-> NCPeH: {Payloadverarbeitung abgeschlossen (Payload_decrypted)}
             deactivate NCPeH
         end
+
         group Aufruf/Nutzung durch funktionale Use Cases
             NCPeH ->o NCPeH: {Autorisierter Response (Response_decrypted)}
         end
