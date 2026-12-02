@@ -99,7 +99,9 @@ Webportal -> Webportal: ISM für das gewählte Herkunftsland laden und anzeigen(
 Webportal -> Webportal: HTML-Seite erstellen(ism_selected_country) :html_ism_page
 Webportal -> Webportal: Webseite anzeigen(html_ism_page)
 '/
-User -> Webportal: Senden der Anfrage zum Abruf von demographischen Daten bestätigen()
+opt Bestätigung der Kenntnisnahme des PIN-Dokumentes durch den EU-Bürger
+    User -> Webportal: Senden der Anfrage zum Abruf von demographischen Daten bestätigen()
+end
 Webportal -> Webportal: Identitätsmerkmale und Zugriffsinformationen für Dokumentensuche zwischenspeichern(DocumentSearchParameterList)
 note over Webportal #DodgerBlue
     Nutzung von {DocumentSearchParameterList} 

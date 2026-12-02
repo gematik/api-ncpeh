@@ -150,7 +150,7 @@ end
     end 
 
     WebApp -> WebApp: HTML-Resource laden (ISMInternationalHtml)
-    User -> WebApp: Identitätsmerkmale und Zugriffsinformationen für Dokumentensuche in ISM eintragen(ISMInternationalHtml) :PatientSearchParameterList, :DocumentSearchParameterList
+    User -> WebApp: Identitätsmerkmale und Zugriffsinformationen für Dokumentensuche in ISM eintragen (ISMInternationalHtml, PatientSearchParameterList, DocumentSearchParameterList)
     WebApp -> WebApp: Datenformat der Eingaben validieren(PatientSearchParameterList, DocumentSearchParameterList)
     deactivate WebApp
 
