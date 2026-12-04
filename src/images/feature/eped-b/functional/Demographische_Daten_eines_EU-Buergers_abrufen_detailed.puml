@@ -135,17 +135,17 @@ end
     end note
     dataSrc --> HTTP_Proxy: :PRPA_MT201306UV02.xsd
     HTTP_Proxy -> HTTP_Proxy: Schema transformieren für PatientSearchParameterList (PatientSearchParameterList, PRPA_MT201306UV02.xsd) :PRPA_MT201306UV02_transformed.xsd
-    HTTP_Proxy -> HTTP_Proxy: PatientSearchParameterList validieren (PatientSearchParameterList, LoincCode, country_code, PRPA_MT201306UV02_transformed.xsd) :patient_identification_query
+    HTTP_Proxy -> HTTP_Proxy: PatientSearchParameterList validieren (PatientSearchParameterList, LoincCode, country_code, PRPA_MT201306UV02_transformed.xsd) :PatientIdentificationQuery
     end
 
 
 group#Gold ref
-    HTTP_Proxy o-> NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung abgeschlossen (patient_identification_query)}
+    HTTP_Proxy o-> NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung abgeschlossen (PatientIdentificationQuery)}
     deactivate HTTP_Proxy
     note over HTTP_Proxy
         ToDo: Benennung der Schnittstellenoperation
     end note
-    NCPeH ->o NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Request abgeschlossen (patient_identification_query)}
+    NCPeH ->o NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Request abgeschlossen (PatientIdentificationQuery)}
     NCPeH o-> NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung (Payload_decrypted)}
 end
 

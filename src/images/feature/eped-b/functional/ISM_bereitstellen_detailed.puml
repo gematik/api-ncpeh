@@ -142,6 +142,7 @@ end
     WebApp o-> User: {Übersicht der zulässigen Länder anzeigen}
 
     User -> WebApp: Auswahl eines Landes für detaillierte ISM-Informationen (ISMInternationalHtml)
+    WebApp -> WebApp: HTML-Resource laden (ISMInternationalHtml)
 
     opt Wenn EU-Bürger das PIN-Dokument lesen möchte
         ref#Gold over User, WebApp
@@ -149,7 +150,6 @@ end
         end
     end 
 
-    WebApp -> WebApp: HTML-Resource laden (ISMInternationalHtml)
     User -> WebApp: Identitätsmerkmale und Zugriffsinformationen für Dokumentensuche in ISM eintragen (ISMInternationalHtml, PatientSearchParameterList, DocumentSearchParameterList)
     WebApp -> WebApp: Datenformat der Eingaben validieren(PatientSearchParameterList, DocumentSearchParameterList)
     deactivate WebApp
