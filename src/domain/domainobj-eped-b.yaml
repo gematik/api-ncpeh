@@ -55,9 +55,9 @@ components:
         - $ref: './subdomains.yaml#/subdomains/authentication-authorization'
       x-gem-medical-personal-information: false
       description: "Autorisierungsauftrag, der die Informationen über die Autorisierung des Leistungserbringers in Deutschland für die Durchführung von ePeD-B-Vorgängen enthält"
-      required: [auth_req_id]
+      required: [task_id]
       properties:
-        auth_req_id: { type: string, format: uuid }
+        task_id: { type: string, format: uuid }
         Code_Verifier: { type: string }
         redirect_uri: { type: string, format: uri }
         state: { type: string }
