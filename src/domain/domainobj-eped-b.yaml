@@ -209,6 +209,20 @@ components:
           items:
             $ref: '#/components/schemas/CountryFlag'
 
+    PatientSearchParameterList:
+      type: object
+      x-gem-object-type: "ValueObject"
+      x-gem-subdomains: 
+        - $ref: './subdomains.yaml#/subdomains/patient-identification-retrieval'
+      x-gem-medical-personal-information: true
+      description: "XML-Objekt mit den aus der ISM erfassten Identitätsmerkmalen des EU-Bürgers, konform zum Element PRPA_MT201306UV02.ParameterList gemäß [PRPA_MT201306UV02.xsd]. Wird im Client (EU-Webportal) erzeugt und im NCPeH-Proxy validiert."
+      required: [ParameterList]
+      properties:
+        ParameterList:
+          type: string
+          contentMediaType: application/xml
+          description: "XML-Repräsentation des Elements PRPA_MT201306UV02.ParameterList"
+
     PatientIdentificationQuery:
       type: object
       x-gem-object-type: "Entity"
@@ -216,10 +230,12 @@ components:
         - $ref: './subdomains.yaml#/subdomains/patient-identification-retrieval'
       x-gem-external-reference: "patient_identification_query"
       x-gem-medical-personal-information: true
-      description: "Übermittlung von Identitätsmerkmalen zur Ermittlung und Bereitstellung von weiteren demographischen Daten."
-      required: [id]
+      description: "Übermittlung von Identitätsmerkmalen (XML-Objekt PatientSearchParameterList) und Zielland (CountryCode) zur Ermittlung und Bereitstellung von weiteren demographischen Daten über die dedizierte PatientIdent-Operation (ohne LoincCode)."
+      required: [id, CountryCode, PatientSearchParameterList]
       properties:
         id: { type: string, format: uuid }
+        CountryCode: { type: string, format: iso-country-2, pattern: '^[A-Z]{2}$', description: "ISO-3166-1-Alpha-2 Ländercode des Ziellandes (Land-A), übergeben aus der WebApp" }
+        PatientSearchParameterList: { $ref: '#/components/schemas/PatientSearchParameterList' }
 
     PatientIdentificationData:
       type: object
@@ -232,14 +248,39 @@ components:
         - $ref: './subdomains.yaml#/subdomains/transaction-handling-eped-b'
       x-gem-external-reference: "patient_demographics_data"
       x-gem-medical-personal-information: true
-      description: "Persönliche Daten des EU-Bürgers, die für die Identifikation des EU-Bürgers in der Apotheke vor Ort erforderlich sind"
-      required: [id, PatientIdentifier]
+      description: "Vollständige Patientendaten des EU-Bürgers entsprechend dem kompletten XML-Element <patient> aus der XCPD-Response (PRPA_IN201306UV02 / PRPA_MT201310UV02, inkl. id, statusCode, patientPerson und subjectOf1/queryMatchObservation). Wird am NCPeH-Proxy validiert und für das EU-Webportal in JSON transformiert."
+      required: [id, PatientIdentifier, statusCode, patientPerson]
       properties:
         id: { type: string, format: uuid }
         PatientIdentifier:
           type: array
           items:
             $ref: '#/components/schemas/PatientIdentifier'
+        statusCode:
+          type: string
+          const: "active"
+          description: "Status des Patienteneintrags aus <patient><statusCode>"
+        patientPerson:
+          type: object
+          description: "Demografische Personendaten aus <patient><patientPerson> (z. B. name, administrativeGenderCode, birthTime, addr, birthplace, asOtherIDs)"
+          properties:
+            name:
+              type: object
+              properties:
+                family: { type: string }
+                given: { type: string }
+            administrativeGenderCode: { type: string, enum: ["M", "F", "UN"] }
+            birthTime: { type: string, description: "Geburtsdatum im HL7-v3-Format YYYYMMDD" }
+            addr:
+              type: object
+              properties:
+                country: { type: string }
+                city: { type: string }
+                streetAddressLine: { type: string }
+                postalCode: { type: string }
+        QueryMatchScore:
+          type: integer
+          description: "Übereinstimmungsgrad aus <patient><subjectOf1><queryMatchObservation><value> (z. B. 100) zur Bewertung der Eindeutigkeit der Patientendaten"
 
     PatientIdentifier:
       type: object
@@ -248,16 +289,29 @@ components:
         - $ref: './subdomains.yaml#/subdomains/patient-identification-retrieval'
         - $ref: './subdomains.yaml#/subdomains/patient-identification-preparation'
         - $ref: './subdomains.yaml#/subdomains/patient-identification-display'
+        - $ref: './subdomains.yaml#/subdomains/audit-trail-creation'
       x-gem-medical-personal-information: true
-      description: "Ein Identifikator, der die Identifikation des EU-Bürgers in der Apotheke vor Ort ermöglicht"
+      description: "Ein Identifikator (<patient><id root='...' extension='...'/>), der die Identifikation des EU-Bürgers in der Apotheke vor Ort sowie die Protokollierung im AuditTrailEntry ermöglicht"
+      required: [root, extension]
+      properties:
+        root:
+          type: string
+          pattern: '^[0-2](\.(0|[1-9][0-9]*))+$'
+          description: "OID der Assigning Authority in Land-A (patient/id/@root)"
+        extension:
+          type: string
+          description: "Eindeutige lokale Kennung des EU-Bürgers (patient/id/@extension)"
 
     AuditTrailEntry:
       type: object
       x-gem-object-type: "ValueObject"
       x-gem-subdomains: 
         - $ref: './subdomains.yaml#/subdomains/audit-trail-creation'
-      x-gem-medical-personal-information: false
-      description: "Ein Eintrag im Audit Trail, der die Identifikation des EU-Bürgers in der Apotheke vor Ort dokumentiert"
+      x-gem-medical-personal-information: true
+      description: "Ein Eintrag im Audit Trail nach dem ID Mapping Audit Schema (eHDSI XCPD Profile #3.3), der die Identifikation des EU-Bürgers in der Apotheke vor Ort dokumentiert und die Patienten-ID enthält"
+      required: [PatientIdentifier]
+      properties:
+        PatientIdentifier: { $ref: '#/components/schemas/PatientIdentifier' }
 
     SessionTupel:
       type: object

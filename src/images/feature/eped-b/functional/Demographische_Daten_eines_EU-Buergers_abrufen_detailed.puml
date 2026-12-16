@@ -2,6 +2,8 @@
 
 skinparam maxMessageSize 200
 autonumber
+hide unlinked
+
 actor "EU-Bürger" as EUBuerger #LightGoldenRodYellow
 actor "LE-DE" as User
 'entity "PIN-Dokument/\nHPIN-Dokument" as Document
@@ -20,10 +22,19 @@ database "ext. Datenquelle\nder eHDSI" as dataSrc
 participant "NCPeH-FD" as NCPeH
 participant "NCPeH Land-A" as NCPeH_A
 
+== Vorbedingungen ==
+
+note over HTTP_Proxy
+    PRPA_MT201306UV02.xsd muss
+    lokal verfügbar sein
+end note
+
 
 ref#Gold over User, Webportal, HTTP_Proxy, Auth_Service
         **Anwendungsfall "LE-DE authentifizieren und autorisieren"**
 end        
+
+== Ablauf ==
 
 group TODO TUC ableiten für Token-Handling in der WebApp
     Webportal -> Webportal: Validierung der Token-Claims durchführen
@@ -84,6 +95,12 @@ group#Gold ref
 '    **Anwendungsfall "NCPeH.UC_17 - ISM eines anderen europäischen NCPeH Land-A bereitstellen"**
     Webportal o-> User: UC "NCPeH.UC_17 - ISM eines anderen europäischen NCPeH Land-A bereitstellen" {Übersicht der zulässigen Länder anzeigen}
 end
+note over Webportal
+    Aus UC_17 liegt der ausgewählte Ländercode {CountryCode}
+    für das Zielland (Land-A) in der WebApp vor und wird
+    an den Proxy bzw. NCPeH-FD zur Identifikation des
+    Ziellandes übergeben.
+end note
 
 /'Webportal -> HTTP_Proxy: ISM abrufen()
 activate HTTP_Proxy
@@ -94,7 +111,7 @@ Webportal -> Webportal: Graphische Übersicht der EU-Länder für den Austausch 
 Webportal -> Webportal: anzeigen(html_country_overview)
 
 User -> Webportal: <s>Land-A auswählen()</s>
-Webportal -> Webportal: Ländercode für das ausgewählte Land-A zwischenspeichern() :country_code
+Webportal -> Webportal: Ländercode für das ausgewählte Land-A zwischenspeichern() :CountryCode
 Webportal -> Webportal: ISM für das gewählte Herkunftsland laden und anzeigen(list_ism_international) :ism_selected_country
 Webportal -> Webportal: HTML-Seite erstellen(ism_selected_country) :html_ism_page
 Webportal -> Webportal: Webseite anzeigen(html_ism_page)
@@ -103,64 +120,81 @@ opt Bestätigung der Kenntnisnahme des PIN-Dokumentes durch den EU-Bürger
     User -> Webportal: Senden der Anfrage zum Abruf von demographischen Daten bestätigen()
 end
 Webportal -> Webportal: Identitätsmerkmale und Zugriffsinformationen für Dokumentensuche zwischenspeichern(DocumentSearchParameterList)
-note over Webportal #DodgerBlue
-    Nutzung von {DocumentSearchParameterList} 
+note over Webportal
+    Nutzung von ""DocumentSearchParameterList""
     für späteren Zugriff auf E-Rezepte
 end note  
-Webportal -> Webportal: ISM-Parameter in ParameterList einfügen(LoincCode, country_code) :PatientSearchParameterList
-note over Webportal #DodgerBlue
-    Nutzung von {Default-Auth-Header} für den API-Request
+Webportal -> Webportal: XML-Objekt PatientSearchParameterList aus ISM-Parametern erzeugen() :PatientSearchParameterList
+note right #Yellow
+    Domänenobjekt:
+    ""PatientSearchParameterList""
+    
+    Erzeugung im WebApp, Prüfung im NCPeH-Proxy
+end note
+
+note over Webportal
+    Übergabe von ""CountryCode"" aus der WebApp zur
+    Identifikation des richtigen Ziellandes (Land-A).
+end note
+
+note over Webportal
+    Die fachliche Struktur der Abfragenachricht basiert auf dem HL7-v3-Nachrichtenmodell
+    PRPA_MT201306UV02 ("Patient Registry Query by Demographics") gemäß [ITI-55]
+    und ist ausschließlich konform zum Element PRPA_MT201306UV02.ParameterList
+    entsprechend den Vorgaben des zugehörigen XSD-Schemas [PRPA_MT201306UV02.xsd].
+    PatientSearchParameterList wird im Client (WebApp) direkt als XML-Objekt erzeugt und
+    an den NCPeH-Proxy übertragen.
 end note
 
 note over Webportal #DodgerBlue
-    Die fachliche Struktur der Abfragenachricht basiert auf dem HL7-v3-Nachrichtenmodell PRPA_MT201306UV02 ("Patient Registry Query by Demographics") gemäß [ITI-55] 
-    und ist ausschließlich konform zum Element PRPA_MT201306UV02.ParameterList entsprechend den Vorgaben des zugehörigen XSD‑Schemas [PRPA_MT201306UV02.xsd].
-    Für den Transport vom EU-Webportal zum NCPeH-FD innerhalb der FHIR-basierten Kommunikation wird die ParameterList-Abfragenachricht  base64-kodiert 
-    in eine Instanz der FHIR-Ressource Binary aufgenommen.
+    Nutzung von {Default-Auth-Header} für den API-Request.
 end note
 
 group#Gold ref
-    Webportal o-> HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Request (PatientSearchParameterList, LoincCode, country_code)}
+    Webportal o-> HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Request (PatientSearchParameterList, CountryCode)}
+    deactivate Webportal
     activate HTTP_Proxy
-    HTTP_Proxy o-> HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Request abgeschlossen (PatientSearchParameterList, LoincCode, country_code)}
-    HTTP_Proxy ->o HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung (PatientSearchParameterList, LoincCode, country_code)}
+    HTTP_Proxy o-> HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Request abgeschlossen (PatientSearchParameterList, CountryCode)}
+    HTTP_Proxy ->o HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung (PatientSearchParameterList, CountryCode)}
 end
 
-    group Policy-Anwendung
-    HTTP_Proxy -> dataSrc: PRPA_MT201306UV02.xsd beziehen()
+    group Policy-Anwendung (Prüfung im Proxy)
     note left #Yellow
-        Domänenobjekt:
+        Domänenobjekte:
         ""GatewayPolicy"" für die Validierung
         von ""PatientSearchParameterList""
     end note
-    dataSrc --> HTTP_Proxy: :PRPA_MT201306UV02.xsd
     HTTP_Proxy -> HTTP_Proxy: Schema transformieren für PatientSearchParameterList (PatientSearchParameterList, PRPA_MT201306UV02.xsd) :PRPA_MT201306UV02_transformed.xsd
-    HTTP_Proxy -> HTTP_Proxy: PatientSearchParameterList validieren (PatientSearchParameterList, LoincCode, country_code, PRPA_MT201306UV02_transformed.xsd) :PatientIdentificationQuery
+    HTTP_Proxy -> HTTP_Proxy: XML-Objekt PatientSearchParameterList validieren (PatientSearchParameterList, CountryCode, PRPA_MT201306UV02_transformed.xsd) :PatientIdentificationQuery
     end
 
 
 group#Gold ref
     HTTP_Proxy o-> NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung abgeschlossen (PatientIdentificationQuery)}
     deactivate HTTP_Proxy
+    activate NCPeH
     note over HTTP_Proxy
-        ToDo: Benennung der Schnittstellenoperation
+        ToDo: Benennung der dedizierten Schnittstellenoperation
+        für PatientIdent (daher entfällt LoincCode als Parameter)
     end note
     NCPeH ->o NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Request abgeschlossen (PatientIdentificationQuery)}
     NCPeH o-> NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung (Payload_decrypted)}
 end
 
-activate NCPeH
 
-NCPeH -> NCPeH: Daten aus API-Request extrahieren() :LoincCode, country_code, PatientSearchParameterList
-NCPeH -> NCPeH: Autorisierung des LE-DE zum Abruf der demographischen Daten prüfen(IdentityAssertion, LoincCode)
+NCPeH -> NCPeH: Daten aus API-Request extrahieren() :CountryCode, PatientSearchParameterList
+note left
+    Hinweis: LoincCode entfällt als Parameter, da eine dedizierte
+    Schnittstellenoperation für PatientIdent verwendet wird.
+end note
+NCPeH -> NCPeH: Autorisierung des LE-DE zum Abruf der demographischen Daten prüfen(IdentityAssertion)
 'NCPeH -> NCPeH: ISM des Land-A laden() :ism_coutry_a
 'NCPeH -> NCPeH: Suchparameter aus API-Request gegen ISM prüfen(PatientSearchParameterList, ism_coutry_a)
-NCPeH -> NCPeH: Dokument mit Identitätsmerkmalen gemäß Base64 dekodieren(PatientSearchParameterList) :PatientSearchParameterListDecoded
-NCPeH -> NCPeH: Identitätsmerkmale auf Einschränkungen aus eHDSI_XCPD_Profile#2.1.2 prüfen(PatientSearchParameterListDecoded)
+NCPeH -> NCPeH: Identitätsmerkmale auf Einschränkungen aus eHDSI_XCPD_Profile#2.1.2 prüfen(PatientSearchParameterList)
 NCPeH -> NCPeH: HL7 V3 Transmission Wrapper im XCPD-Request erstellen(): xcpd_request
-NCPeH -> NCPeH: Dokument mit Identitätsmerkmalen in ControlActProcess der XCPD-Anfrage aufnehmen(PatientSearchParameterListDecoded) :xcpd_request
+NCPeH -> NCPeH: Dokument mit Identitätsmerkmalen in ControlActProcess der XCPD-Anfrage aufnehmen(PatientSearchParameterList) :xcpd_request
 NCPeH -> NCPeH: IdentityAssertion in den SecurityHeader der XCPD-Anfrage aufnehmen(IdentityAssertion): xcpd_request
-NCPeH -> NCPeH: Informationen über XCPD Service Endpoint des Land-A laden(country_code) :xcpd_endpoint_country_a
+NCPeH -> NCPeH: XCPD Service Endpoint-Informationen aus ServiceMetadata für Land-A entnehmen(CountryCode) :xcpd_endpoint_country_a
 NCPeH -> NCPeH: Non-Repudiation of Origin speichern()
 NCPeH -> NCPeH_A: XCPD-Request an Land-A senden(xcpd_endpoint_country_a, xcpd_request)
 activate NCPeH_A
@@ -173,21 +207,105 @@ NCPeH -> NCPeH: HL7 V3 Transmission Wrapper prüfen(xcpd_response)
 NCPeH -> NCPeH: QueryAck auswerten(xcpd_response)
 NCPeH -> NCPeH: ControlActProcess prüfen(xcpd_response)
 NCPeH -> NCPeH: queryByParameters aus ControlActProcess auf Eindeutigkeit mit Identitätsdaten aus der API-Anfrage prüfen(PatientSearchParameterList, xcpd_response)
-NCPeH -> NCPeH: patientPerson extrahieren(xcpd_response) :patient_demographics_data
-NCPeH -> NCPeH: patientPerson in FHIR-Bundle integrieren(patient_demographics_data) :Payload
-NCPeH -> NCPeH: Non-Repudiation of Origin speichern()
-NCPeH -> NCPeH: Eintrag nach ID Mapping audit schema erstellen()
 
-group#Gold ref
-        NCPeH ->o NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung abgeschlossen(Payload)}
-        NCPeH o-> Webportal: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response (Payload)}
+alt Validierungen ab QueryAck-Auswertung erfolgreich (eindeutiger Treffer, keine Fehler)
+
+    NCPeH -> NCPeH: patient komplett extrahieren(xcpd_response) :patient, :patient_identifier
+    note left
+        Extraktion des vollständigen XML-Elements ""patient""
+        (inkl. ""id"", ""statusCode"", ""patientPerson""
+        und ggf. auch ""subjectOf1/queryMatchObservation"") gemäß
+        eHDSI_XCPD_Profile#2.3.1 / PRPA_MT201310UV02.
+    end note
+    NCPeH -> NCPeH: patient komplett in FHIR-Bundle integrieren(patient) :Payload
+    NCPeH -> NCPeH: Non-Repudiation of Origin speichern()
+    NCPeH -> NCPeH: AuditTrailEntry nach ID Mapping Audit Schema erstellen(patient_identifier) :AuditTrailEntry
+    note left #Yellow
+        Domänenobjekt:
+        ""AuditTrailEntry"" (inkl. ""PatientIdentifier"")
+    end note
+
+    group#Gold ref
+        NCPeH ->o NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung abgeschlossen (Payload)}
+        NCPeH o-> HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response (Payload)}
         deactivate NCPeH
-        Webportal ->o Webportal: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response abgeschlossen (Payload)}
+        activate HTTP_Proxy
+        HTTP_Proxy ->o HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response abgeschlossen (Payload)}
+        HTTP_Proxy o-> HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung (Payload)}
+    end
+
+    HTTP_Proxy -> HTTP_Proxy: patient (XML) aus Payload nach JSON transformieren(Payload) :patient_demographics_data
+    note right #Yellow
+        Domänenobjekt:
+        ""PatientIdentificationData""
+        (JSON-Repräsentation des vollständigen Elements ""patient"")
+    end note
+
+    group#Gold ref
+        HTTP_Proxy ->o HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung abgeschlossen (patient_demographics_data)}
+        HTTP_Proxy o-> Webportal: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response (patient_demographics_data)}
+        deactivate HTTP_Proxy
+        activate Webportal
+        Webportal ->o Webportal: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response abgeschlossen (patient_demographics_data)}
+    end
+
+    'Webportal -> Webportal: Antwort gegen Schema validieren(Payload) :patient_demographics_data
+    Webportal -> Webportal: Eindeutiges Patient Identifier zwischenspeichern(patient_demographics_data) :patient_identifier
+    Webportal -> Webportal: Webseite rendern(patient_demographics_data) :html_site
+    Webportal -> Webportal: Webseite anzeigen(html_site)
+    deactivate Webportal
+    |||
+
+else #MistyRose Fehlerszenario: Validierung ab QueryAck-Auswertung fehlgeschlagen
+
+    NCPeH -> NCPeH: Fehlerursache auswerten und Fehlerantwort erstellen(xcpd_response) :ErrorPayload
+    activate NCPeH
+    note left
+        Mögliche Fehler-/Warnursachen gemäß eHDSI_XCPD_Profile#2.3.3:
+        * QueryAck = AE oder detectedIssueEvent (z.B. AnswerNotAvailable /
+        ERROR_PI_NO_MATCH, AdditionalDemographicsRequested bei Mehrfachtreffern,
+        InsufficientRights, PrivacyViolation, PatientAuthenticationRequired,
+        DemographicsQueryNotAllowed, EHICDataRequested, PolicyViolation)
+        * Ungültiger ControlActProcess (z.B. fehlendes/mehrfaches patient-Element,
+        statusCode != active, fehlende birthTime, unzulässiges guardian-Element)
+        * Abweichung zwischen queryByParameters und PatientSearchParameterList
+        (Hinweis: Fehler in der Schema- oder Wrapper-Prüfung führen analog in die
+        Fehlerbehandlung.)
+    end note
+    NCPeH -> NCPeH: Non-Repudiation of Origin speichern()
+    NCPeH -> NCPeH: AuditTrailEntry nach ID Mapping Audit Schema mit Fehlerinformation erstellen(PatientSearchParameterList, ErrorPayload) :AuditTrailEntry
+    note left #Yellow
+        Domänenobjekt:
+        ""AuditTrailEntry""
+        (inkl. Error Message gemäß eHDSI_XCPD_Profile#3.3; ohne ermittelte Ziel-Patienten-ID,
+        ggf. mit übergebener Such-ID aus ""PatientSearchParameterList"")
+    end note
+
+    group#Gold ref
+        NCPeH ->o NCPeH: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung abgeschlossen (ErrorPayload)}
+        NCPeH o-> HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response (ErrorPayload)}
+        deactivate NCPeH
+        activate HTTP_Proxy
+        HTTP_Proxy ->o HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response abgeschlossen (ErrorPayload)}
+        HTTP_Proxy o-> HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung (ErrorPayload)}
+    end
+
+    HTTP_Proxy -> HTTP_Proxy: Fehlerantwort für WebApp aufbereiten / nach JSON transformieren(ErrorPayload) :error_response
+
+    group#Gold ref
+        HTTP_Proxy ->o HTTP_Proxy: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Payloadverarbeitung abgeschlossen (error_response)}
+        HTTP_Proxy o-> Webportal: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response (error_response)}
+        deactivate HTTP_Proxy
+        activate Webportal
+        Webportal ->o Webportal: UC "Nutzung einer autorisierten Verbindung zum NCPeH-FD" {Autorisierter Response abgeschlossen (error_response)}
+    end
+
+    Webportal -> Webportal: Fehler- bzw. Hinweisansicht rendern(error_response) :html_error_site
+    Webportal -> User: Fehlermeldung bzw. Hinweis anzeigen(html_error_site)
+    deactivate Webportal
+
 end
 
-'Webportal -> Webportal: Antwort gegen Schema validieren(Payload) :patient_demographics_data
-Webportal -> Webportal: Eindeutiges Patient Identifier zwischenspeichern(patient_demographics_data) :patient_identifier
-Webportal -> Webportal: Webseite rendern(patient_demographics_data) :html_site
-Webportal -> Webportal: Webseite anzeigen(html_site)
+deactivate NCPeH
 deactivate Webportal
 @enduml
