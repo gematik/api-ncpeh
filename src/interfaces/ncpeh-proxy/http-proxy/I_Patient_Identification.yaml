@@ -1,0 +1,156 @@
+openapi: 3.1.0
+info:
+  title: HTTP-Proxy Interfaces für die Patientenidentifikation (Patient Identification)
+  version: 1.0.0
+  description: >
+    OpenAPI 3.1 Beschreibung für Schnittstellen zur Patientenidentifikation
+    (Abruf demographischer Daten eines EU-Bürgers) am HTTP-Proxy des NCPeH-Proxy.
+servers:
+  - url: '{protocol}://{hostname}/{basepath}/{apipath}/{apiversion}'
+    variables:
+      protocol:
+        default: http
+      hostname:
+        default: localhost:8080
+      basepath:
+        default: http-proxy
+      apipath:
+        default: api
+      apiversion:
+        default: v1
+    description: HTTP-Proxy API des NCPeH-Proxy (Version 1)
+
+components:
+  parameters:
+    x-useragent:
+      name: x-useragent
+      in: header
+      description: Identifiziert den aufrufenden Client zur Nachverfolgbarkeit.
+      required: false
+      schema:
+        type: string
+    countryCode:
+      name: countryCode
+      in: path
+      description: >
+        ISO-3166-1-Alpha-2 Ländercode des Ziellandes (Land-A), ausgewählt in UC_17 und
+        von der WebApp übergeben, um das richtige Zielland zu identifizieren.
+      required: true
+      schema:
+        $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/CountryCode'
+
+paths:
+  /patient-identification/{countryCode}:
+    post:
+      tags:
+        - Patient_Identification
+        - UC_Demographische_Daten_abrufen
+        - I_Patient_Identification
+        - forward-to-ncpeh-fd
+      summary: Identifikation eines EU-Bürgers und Abruf demographischer Daten
+      description: >
+        Dedizierte Schnittstellenoperation für die Patientenidentifikation (PatientIdent;
+        daher ohne LoincCode-Parameter). Die WebApp übermittelt das im Client erzeugte
+        XML-Objekt PatientSearchParameterList (konform zu PRPA_MT201306UV02.ParameterList)
+        zusammen mit dem Ländercode des Ziellandes (countryCode). Der HTTP-Proxy validiert
+        das XML-Objekt mittels GatewayPolicy gegen das transformierte (reduzierte) Schema
+        PRPA_MT201306UV02_transformed.xsd, bildet eine PatientIdentificationQuery und leitet
+        diese autorisiert an den NCPeH-FD weiter. Im Erfolgsfall transformiert der HTTP-Proxy
+        das vollständige XML-Element <patient> aus dem vom NCPeH-FD gelieferten FHIR-Bundle
+        in eine JSON-Repräsentation (PatientIdentificationData) für das EU-Webportal.
+        Im Fehlerfall bereitet der HTTP-Proxy die Fehlerantwort des NCPeH-FD als
+        strukturierte JSON-Antwort (PatientIdentificationError) auf.
+      operationId: identifyPatient
+      parameters:
+        - $ref: '#/components/parameters/countryCode'
+        - $ref: '#/components/parameters/x-useragent'
+      requestBody:
+        required: true
+        description: >
+          Im Client (EU-Webportal) aus den ISM-Eingaben erzeugtes XML-Objekt
+          PatientSearchParameterList (PRPA_MT201306UV02.ParameterList gemäß [PRPA_MT201306UV02.xsd]).
+        content:
+          application/xml:
+            schema:
+              $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientSearchParameterList'
+      responses:
+        '200':
+          description: >
+            Patient eindeutig identifiziert. Liefert die am HTTP-Proxy nach JSON
+            transformierte Repräsentation des vollständigen XML-Elements <patient>
+            (PatientIdentificationData inkl. PatientIdentifier, statusCode, patientPerson
+            und optional QueryMatchScore).
+          content:
+            application/json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationData'
+        '400':
+          description: >
+            Ungültige Anfrage (z. B. ungültiges CountryCode-Format, fehlgeschlagene
+            XML-Validierung von PatientSearchParameterList gegen PRPA_MT201306UV02_transformed.xsd
+            am HTTP-Proxy oder Verstoß gegen eHDSI_XCPD_Profile#2.1.2).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'
+        '401':
+          description: Fehlende, ungültige oder abgelaufene Authentifizierung ({Default-Auth-Header} / DPoP).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'
+        '403':
+          description: >
+            Zugriff verweigert (z. B. unzureichende Autorisierung des LE-DE anhand der
+            IdentityAssertion oder XCPD-Fehler InsufficientRights, PrivacyViolation bzw. PolicyViolation).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'
+        '404':
+          description: >
+            Kein passender Patient im Zielland gefunden (ERROR_PI_NO_MATCH / AnswerNotAvailable)
+            oder kein XCPD-Service-Endpoint für den übergebenen CountryCode in ServiceMetadata vorhanden.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'
+        '406':
+          description: Angefragter Mime-Type im Accept-Header kann nicht bedient werden.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'
+        '408':
+          description: Anfrage hat zu lange gedauert (Timeout).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'
+        '429':
+          description: Zu viele Anfragen pro Zeiteinheit.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'
+        '500':
+          description: Interner Serverfehler am HTTP-Proxy (z. B. Transformationsfehler) oder am NCPeH-FD.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'
+        '502':
+          description: >
+            Ungültige oder nicht schemakonforme Antwort vom NCPeH-FD bzw. vom NCPeH Land-A
+            (z. B. fehlgeschlagene Validierung der XCPD-Response gemäß eHDSI_XCPD_Profile#2.3,
+            ungültiger ControlActProcess oder Abweichung in queryByParameters).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'
+        '504':
+          description: Zeitüberschreitung beim Aufruf des vorgelagerten NCPeH-FD bzw. NCPeH Land-A.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../../domain/domainobj-eped-b.yaml#/components/schemas/PatientIdentificationError'

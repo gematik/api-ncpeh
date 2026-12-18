@@ -209,6 +209,20 @@ components:
           items:
             $ref: '#/components/schemas/CountryFlag'
 
+    CountryCode:
+      type: string
+      format: iso-country-2
+      pattern: '^[A-Z]{2}$'
+      example: "CZ"
+      x-gem-object-type: "ValueObject"
+      x-gem-subdomains:
+        - $ref: './subdomains.yaml#/subdomains/ism-handling-retrieval'
+        - $ref: './subdomains.yaml#/subdomains/ism-handling-preparation'
+        - $ref: './subdomains.yaml#/subdomains/patient-identification-retrieval'
+        - $ref: './subdomains.yaml#/subdomains/transaction-handling-eped-b'
+      x-gem-medical-personal-information: false
+      description: "ISO-3166-1-Alpha-2 Ländercode eines europäischen Mitgliedstaates (z. B. Zielland Land-A)"
+
     PatientSearchParameterList:
       type: object
       x-gem-object-type: "ValueObject"
@@ -234,8 +248,66 @@ components:
       required: [id, CountryCode, PatientSearchParameterList]
       properties:
         id: { type: string, format: uuid }
-        CountryCode: { type: string, format: iso-country-2, pattern: '^[A-Z]{2}$', description: "ISO-3166-1-Alpha-2 Ländercode des Ziellandes (Land-A), übergeben aus der WebApp" }
+        CountryCode: { $ref: '#/components/schemas/CountryCode' }
         PatientSearchParameterList: { $ref: '#/components/schemas/PatientSearchParameterList' }
+
+    PatientIdentificationError:
+      type: object
+      x-gem-object-type: "ValueObject"
+      x-gem-subdomains:
+        - $ref: './subdomains.yaml#/subdomains/patient-identification-retrieval'
+        - $ref: './subdomains.yaml#/subdomains/patient-identification-preparation'
+        - $ref: './subdomains.yaml#/subdomains/patient-identification-display'
+      x-gem-external-reference: "error_response"
+      x-gem-medical-personal-information: false
+      description: "Strukturierte Fehler- bzw. Hinweisantwort (application/problem+json) für das Fehlerszenario der Patientenidentifikation (ErrorPayload vom NCPeH-FD bzw. aufbereitete error_response vom HTTP-Proxy an die WebApp)."
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: "URI-Referenz zur Identifikation des Fehlertyps gemäß RFC 9457"
+          example: "https://gematik.de/eped-b/problems/patient-identification-no-match"
+        title:
+          type: string
+          description: "Kurze, menschenlesbare Zusammenfassung des Fehlers"
+          example: "Kein eindeutiger Patient im Zielland gefunden"
+        status:
+          type: integer
+          format: int32
+          description: "HTTP-Statuscode"
+          example: 404
+        detail:
+          type: string
+          description: "Detaillierte Fehlerbeschreibung (inkl. ggf. aufbereiteter Zusatzinformation aus Land-A)"
+        instance:
+          type: string
+          format: uri-reference
+          description: "URI-Referenz auf das konkrete fehlerhafte Ereignis bzw. die Transaktion"
+        countryCode:
+          $ref: '#/components/schemas/CountryCode'
+        xcpdErrorCode:
+          type: string
+          description: "Fachlicher Fehler- bzw. Warncode aus der XCPD-Response (eHDSI_XCPD_Profile#2.3.3 / AcknowledgementDetail / detectedIssueEvent)"
+          enum:
+            - "ERROR_PI_NO_MATCH"
+            - "AdditionalDemographicsRequested"
+            - "DemographicsQueryNotAllowed"
+            - "EHICDataRequested"
+            - "PrivacyViolation"
+            - "InsufficientRights"
+            - "PatientAuthenticationRequired"
+            - "AnswerNotAvailable"
+            - "PolicyViolation"
+            - "INVALID_XCPD_RESPONSE"
+            - "INVALID_SEARCH_PARAMETERS"
+        queryResponseCode:
+          type: string
+          description: "Ausgewerteter QueryAck.queryResponseCode der XCPD-Response (falls vorhanden)"
+          enum:
+            - "OK"
+            - "AE"
+            - "NF"
 
     PatientIdentificationData:
       type: object
