@@ -133,12 +133,12 @@ note over WebApp, Browser #Aqua
 end note
 
 == Session Upgrade: Bootstrap-Cookie zu Access-Token mit DPoP ==
-WebApp -> WebApp: DPoP-Schlüsselpaar mit ML-DSA-65 (FIPS 204) erzeugen
+WebApp -> WebApp: DPoP-Schlüsselpaar mit ML-DSA-44 (FIPS 204) erzeugen
 note right #Aqua
-    * Browser und Proxy müssen ML-DSA-65 gemäß RFC 9964 mit JWK-Schlüsseltyp AKP unterstützen.
+    * Browser und Proxy müssen ML-DSA-44 gemäß RFC 9964 mit JWK-Schlüsseltyp AKP unterstützen.
     * Privaten Schlüssel nicht exportieren oder persistieren, nur im flüchtigen Speicher halten; öffentlichen Schlüssel als JWK verwenden.
     * Für POST /token-upgrade einen signierten DPoP-Proof-JWT erstellen:
-      JOSE-Header typ=dpop+jwt, alg=ML-DSA-65 und jwk=<öffentlicher AKP-Schlüssel>;
+      JOSE-Header typ=dpop+jwt, alg=ML-DSA-44 und jwk=<öffentlicher AKP-Schlüssel>;
       Claims jti, htm=POST, htu=<URI ohne Query/Fragment> und iat.
     * Proof mit dem privaten Schlüssel signieren und für diesen Request im HTTP-Header DPoP senden.
 end note
