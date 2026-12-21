@@ -51,9 +51,13 @@ loop durchführen, jeweils einmal für HBA und einmal für SMC-B
     IDP --> AVS: 302 Redirect (code=<AUTH_CODE>)
     deactivate IDP
 
-    == Token Exchange, Herausgabe-Code zum Bootstrap der WebApp ==
-    AVS -> Proxy: POST /auth/handover (code, Code Verifier)
-    activate Proxy
+    AVS -> AVS: Authorization Code und zugehörigen Code Verifier für HBA oder SMC-B vormerken
+end
+
+== Token Exchange, Herausgabe-Code zum Bootstrap der WebApp ==
+AVS -> Proxy: POST /auth/handover (hba: code, Code Verifier; smb: code, Code Verifier)
+activate Proxy
+loop jeweils für HBA und SMC-B
     Proxy -> IDP: POST /token (code, Code Verifier)
     activate IDP
     IDP --> Proxy: 200 OK (:id_token)
