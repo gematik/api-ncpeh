@@ -128,12 +128,16 @@ note over WebApp, Browser #Aqua
 end note
 
 == Session Upgrade: Bootstrap-Cookie zu Access-Token mit DPoP ==
-WebApp -> WebApp: DPoP-Schlüsselpaar generieren (PrK, PuK)
+WebApp -> WebApp: DPoP-Schlüsselpaar mit ML-DSA-65 (FIPS 204) erzeugen
 note right #Aqua
-    * Exfiltrationsschutz durch Flag extractable: false (am besten mit Web Crypto API generieren)
-    * Haltung ausschließlich im flüchtigen Speicher (kein localStorage, kein Persistieren)
+    * Browser und Proxy müssen ML-DSA-65 gemäß RFC 9964 mit JWK-Schlüsseltyp AKP unterstützen.
+    * Privaten Schlüssel nicht exportieren oder persistieren, nur im flüchtigen Speicher halten; öffentlichen Schlüssel als JWK verwenden.
+    * Für POST /token-upgrade einen signierten DPoP-Proof-JWT erstellen:
+      JOSE-Header typ=dpop+jwt, alg=ML-DSA-65 und jwk=<öffentlicher AKP-Schlüssel>;
+      Claims jti, htm=POST, htu=<URI ohne Query/Fragment> und iat.
+    * Proof mit dem privaten Schlüssel signieren und für diesen Request im HTTP-Header DPoP senden.
 end note
-WebApp -> Proxy: POST /token-upgrade (PuK)
+WebApp -> Proxy: POST /token-upgrade (DPoP: <signierter DPoP-Proof-JWT>)
 note over Browser
   Der Browser hängt Cookie 
   ""bootstrap_session"" beim API-Call 
@@ -141,6 +145,7 @@ note over Browser
 end note
 activate Proxy
 
+Proxy -> Proxy: DPoP-Proof prüfen (Signatur, JWK, htm, htu, iat, jti)
 Proxy -> Proxy: Cookie validieren (Bootstrap-Session-ID)
 note left #Aqua
     * Strikte Prüfung des HTTP-Origin-Headers
@@ -152,9 +157,9 @@ note over Proxy
     für neues Access-Token ""ncpehprx_access_token""
     durchführen
 end note   
-Proxy -> Proxy: Access-Token generieren und an PuK binden
+Proxy -> Proxy: Access-Token generieren und an DPoP-JWK-Thumbprint (cnf.jkt) binden
 Proxy -> Proxy: Autorisierungsauftrag abschließen und löschen
-Proxy --> WebApp: 200 OK (:ncpehprx_access_token)
+Proxy --> WebApp: 200 OK (access_token, token_type=DPoP)
 note over Browser
     HTTP-Header-Anweisung zum Löschen des Cookies:
     ""Set-Cookie: bootstrap_session=<Bootstrap-Session-ID>;""
@@ -167,9 +172,9 @@ end note
 deactivate Proxy
 
 == Backend-Zugriff ==
-WebApp -> Proxy: API-Call (Authorization: DPoP ncpehprx_access_token, DPoP-Header: <Signatur>)
+WebApp -> Proxy: API-Call (Authorization: DPoP ncpehprx_access_token, DPoP-Header: <Proof-JWT>)
 activate Proxy
-Proxy -> Proxy: DPoP Signatur validieren
+Proxy -> Proxy: DPoP-Proof validieren
 Proxy ->? : API-Call /xyz
 Proxy --> WebApp: Response
 deactivate Proxy
