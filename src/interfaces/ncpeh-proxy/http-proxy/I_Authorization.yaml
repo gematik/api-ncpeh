@@ -3,3 +3,257 @@ info:
   title: HTTP-Proxy Interface für die Authentifizierung von Clientsystemen
   version: 1.0.0
   description: OpenAPI 3 Beschreibung für die Schnittstelle zur Authentifizierung von Clientsystemen am EU-Webportal des NCPeH-Proxy
+
+tags:
+  - name: Authorization
+    description: Autorisierungsablauf zwischen AVS, Browser und NCPeH-Proxy
+
+components:
+  schemas:
+    Base64UrlValue:
+      type: string
+      format: base64url
+      pattern: '^[A-Za-z0-9_-]+$'
+      description: URL-safe Base64 ohne Padding-Zeichen.
+    PkceCodeVerifier:
+      allOf:
+        - $ref: '#/components/schemas/Base64UrlValue'
+      minLength: 43
+      maxLength: 128
+      description: PKCE Code Verifier.
+    HandoverResponse:
+      type: object
+      required:
+        - handover_code
+      properties:
+        handover_code:
+          allOf:
+            - $ref: '#/components/schemas/Base64UrlValue'
+          description: Kurzlebiger, einmalig verwendbarer Code für den Browser-Handoff.
+    TokenUpgradeResponse:
+      type: object
+      required:
+        - access_token
+        - token_type
+      properties:
+        access_token:
+          type: string
+          description: Kurzlebiges, an den DPoP-Schlüssel gebundenes Access-Token.
+        token_type:
+          type: string
+          enum:
+            - DPoP
+          description: Kennzeichnet das Access-Token als DPoP-gebunden.
+  securitySchemes:
+    BootstrapSession:
+      type: apiKey
+      in: cookie
+      name: bootstrap_session
+      description: Kurzlebige Bootstrap-Session aus dem Cookie-Handoff.
+
+paths:
+  /auth/handover:
+    post:
+      tags:
+        - Authorization
+      summary: Autorisierungscode an den Proxy übergeben
+      description: >-
+        Wird vom AVS nach erfolgreicher Authentifizierung für HBA und SMC-B
+        aufgerufen. Das AVS übermittelt für jede Karte den Authorization Code
+        und den dazugehörigen PKCE Code Verifier als URL-Query-Parameter
+        hba[code], hbacv[code_verifier], smb[code] und
+        smbcv[code_verifier].
+        Die gematik-Useragent-Information wird im HTTP-Header x-useragent
+        als <Client-ID>/<Version> übermittelt.
+        Der Proxy tauscht beide Paare beim IDP-Dienst gegen ID-Token und gibt
+        einen kurzlebigen, einmalig verwendbaren handover_code für den
+        anschließenden Browser-Aufruf zurück.
+      operationId: createAuthorizationHandover
+      parameters:
+        - name: x-useragent
+          in: header
+          required: true
+          description: >-
+            Gematik-Useragent gemäß A_22470-06. Format:
+            <Client-ID>/<Version>; Client-ID 1-20 Zeichen aus a-z, A-Z, 0-9
+            und Bindestrich; Version bis zu 15 Zeichen aus a-z, A-Z, 0-9,
+            Bindestrich und Punkt. Dies ist nicht der RFC-User-Agent.
+          schema:
+            type: string
+            maxLength: 36
+            pattern: '^[A-Za-z0-9-]{1,20}/[A-Za-z0-9.-]{1,15}$'
+            example: CLIENTID1234567890AB/2.1.12-45
+        - name: "hba[code]"
+          in: query
+          required: true
+          description: Authorization Code für den HBA.
+          schema:
+            $ref: '#/components/schemas/Base64UrlValue'
+        - name: "hbacv[code_verifier]"
+          in: query
+          required: true
+          description: PKCE Code Verifier zum HBA Authorization Code.
+          schema:
+            $ref: '#/components/schemas/PkceCodeVerifier'
+        - name: "smb[code]"
+          in: query
+          required: true
+          description: Authorization Code für die SMC-B.
+          schema:
+            $ref: '#/components/schemas/Base64UrlValue'
+        - name: "smbcv[code_verifier]"
+          in: query
+          required: true
+          description: PKCE Code Verifier zum SMC-B Authorization Code.
+          schema:
+            $ref: '#/components/schemas/PkceCodeVerifier'
+      responses:
+        '200':
+          description: Beide ID-Token wurden validiert und ein Handover-Code wurde erzeugt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandoverResponse'
+        '400':
+          description: Anfrage oder übergebene Werte sind ungültig.
+        '401':
+          description: Mindestens ein Authorization Code oder Code Verifier ist ungültig.
+        '403':
+          description: Der AVS-Aufruf ist nicht autorisiert.
+        '409':
+          description: Mindestens ein Authorization Code wurde bereits verwendet.
+        '429':
+          description: Zu viele Anfragen.
+        '500':
+          description: Interner Fehler bei der Verarbeitung.
+        '503':
+          description: IDP-Dienst oder Proxy ist vorübergehend nicht verfügbar.
+
+  /auth/cookie-handoff:
+    get:
+      tags:
+        - Authorization
+      summary: Bootstrap-Session im Browser erzeugen
+      description: >-
+        Wird vom Browser aufgerufen, nachdem das AVS den Browser mit dem
+        handover_code geöffnet hat. Der Proxy entwertet den Code einmalig,
+        erzeugt eine Bootstrap-Session und leitet den Browser zur WebApp weiter.
+      operationId: createCookieHandoff
+      parameters:
+        - name: code
+          in: query
+          required: true
+          description: Kurzlebiger, einmalig verwendbarer handover_code.
+          schema:
+            $ref: '#/components/schemas/Base64UrlValue'
+      responses:
+        '302':
+          description: Bootstrap-Cookie gesetzt; Weiterleitung zur WebApp.
+          headers:
+            Location:
+              description: Statisch konfiguriertes oder per Allowlist freigegebenes WebApp-Ziel.
+              schema:
+                type: string
+                format: uri
+            Set-Cookie:
+              description: >-
+                bootstrap_session mit HttpOnly, Secure, SameSite=Strict,
+                Path=/token-upgrade und Max-Age=60.
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+            Referrer-Policy:
+              schema:
+                type: string
+                example: no-referrer
+        '400':
+          description: Query-Parameter code fehlt oder ist ungültig.
+        '401':
+          description: Handover-Code ist ungültig.
+        '403':
+          description: Anfrage ist nicht zulässig.
+        '404':
+          description: Kein Autorisierungsauftrag für den Handover-Code gefunden.
+        '410':
+          description: Handover-Code ist abgelaufen oder wurde bereits verwendet.
+        '429':
+          description: Zu viele Anfragen.
+        '500':
+          description: Interner Fehler bei der Verarbeitung.
+        '503':
+          description: Proxy ist vorübergehend nicht verfügbar.
+
+  /token-upgrade:
+    post:
+      tags:
+        - Authorization
+      summary: Bootstrap-Session gegen Access-Token austauschen
+      description: >-
+        Wird von der WebApp im Browser aufgerufen. Der Browser sendet das
+        bootstrap_session-Cookie automatisch mit und sendet einen DPoP-Proof
+        im HTTP-Header. Der Proxy validiert den Proof einschließlich Signatur
+        und öffentlichem JWK, prüft Bootstrap-Session und Origin und bindet
+        das Access-Token an den JWK-Thumbprint. Die Bootstrap-Session wird
+        dabei entwertet.
+      operationId: upgradeBootstrapSession
+      security:
+        - BootstrapSession: []
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          description: Origin der WebApp; wird vom Proxy strikt geprüft.
+          schema:
+            type: string
+            format: uri
+        - name: DPoP
+          in: header
+          required: true
+          description: >-
+            Signierter DPoP-Proof-JWT gemäß RFC 9449. Der JOSE-Header enthält
+            typ=dpop+jwt, einen asymmetrischen alg und das öffentliche jwk;
+            der Proof enthält htm, htu, iat und jti.
+          schema:
+            type: string
+            format: jwt
+      responses:
+        '200':
+          description: Bootstrap-Session wurde eingelöst und DPoP-gebundenes Access-Token erzeugt.
+          headers:
+            Set-Cookie:
+              description: Löscht das nicht mehr benötigte bootstrap_session-Cookie (Max-Age=0).
+              schema:
+                type: string
+            Cache-Control:
+              description: Verhindert das Zwischenspeichern der Token-Antwort.
+              schema:
+                type: string
+                example: no-store
+            Pragma:
+              description: Verhindert auch bei älteren Clients das Zwischenspeichern.
+              schema:
+                type: string
+                example: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenUpgradeResponse'
+        '400':
+          description: Anfrage ist ungültig oder DPoP-Proof konnte nicht validiert werden.
+        '401':
+          description: Bootstrap-Session-Cookie fehlt, ist ungültig oder abgelaufen.
+        '403':
+          description: Origin ist nicht zulässig.
+        '409':
+          description: Bootstrap-Session wurde bereits verwendet.
+        '415':
+          description: Content-Type wird nicht unterstützt.
+        '429':
+          description: Zu viele Anfragen.
+        '500':
+          description: Interner Fehler bei der Verarbeitung.
+        '503':
+          description: Proxy ist vorübergehend nicht verfügbar.
