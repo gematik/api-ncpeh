@@ -56,6 +56,11 @@ end
 
 == Token Exchange, Herausgabe-Code zum Bootstrap der WebApp ==
 AVS -> Proxy: POST /auth/handover?hba[code]=...&hbacv[code_verifier]=...&smb[code]=...&smbcv[code_verifier]=...
+note right
+    HTTP-Header:
+    ""x-useragent: <AVS_CLIENT_ID>/<PRODUKT_VERSION>""
+    Format gemäß gematik A_22470-06; nicht der RFC-User-Agent.
+end note
 activate Proxy
 loop jeweils für HBA und SMC-B
     Proxy -> IDP: POST /token (code, Code Verifier)
