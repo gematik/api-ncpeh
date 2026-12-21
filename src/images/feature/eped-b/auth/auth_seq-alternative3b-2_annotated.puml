@@ -55,7 +55,7 @@ loop durchführen, jeweils einmal für HBA und einmal für SMC-B
 end
 
 == Token Exchange, Herausgabe-Code zum Bootstrap der WebApp ==
-AVS -> Proxy: POST /auth/handover (hba: code, Code Verifier; smb: code, Code Verifier)
+AVS -> Proxy: POST /auth/handover?hba[code]=...&hbacv[code_verifier]=...&smb[code]=...&smbcv[code_verifier]=...
 activate Proxy
 loop jeweils für HBA und SMC-B
     Proxy -> IDP: POST /token (code, Code Verifier)
