@@ -1,0 +1,245 @@
+arazzo: 1.1.0
+info:
+  title: Authorization Workflow
+  version: 1.0.0
+  description: >-
+    Proxy-Workflow für Handover, Bootstrap-Cookie und DPoP-gebundenes
+    Access-Token gemäß auth_seq-alternative3b-2_annotated.puml.
+
+sourceDescriptions:
+  - name: authorization
+    url: ../interfaces/ncpeh-proxy/http-proxy/I_Authorization.yaml
+    type: openapi
+
+workflows:
+  - workflowId: authorization-workflow
+    summary: Autorisierung mit HBA, SMC-B und WebApp-Session-Upgrade
+    description: >-
+      Das AVS übergibt beide Authorization-Code/Code-Verifier-Paare an den
+      Proxy. Der Browser löst den Handover-Code ein und erhält ein
+      Bootstrap-Cookie. Anschließend tauscht die WebApp das Cookie mit einem
+      DPoP-Proof gegen ein an den ML-DSA-44-JWK-Thumbprint gebundenes
+      Access-Token. Wiederholungen sind nur für HTTP 429 vorgesehen, da die
+      Schnittstelle garantiert, dass dabei keine Einmal-Codes oder Sessions
+      verbraucht werden. Für 500/503 gibt es keine solche Garantie.
+    inputs:
+      type: object
+      required:
+        - x_useragent
+        - hba_code
+        - hba_code_verifier
+        - smb_code
+        - smb_code_verifier
+        - origin
+        - dpop_proof
+      properties:
+        x_useragent:
+          type: string
+          pattern: '^[A-Za-z0-9-]{1,20}/[A-Za-z0-9.-]{1,15}$'
+          description: Gematik-Format <Client-ID>/<Version> gemäß A_22470-06.
+        hba_code:
+          type: string
+          format: base64url
+          description: Authorization Code für das HBA.
+        hba_code_verifier:
+          type: string
+          format: base64url
+          minLength: 43
+          maxLength: 128
+          description: PKCE Code Verifier zum HBA Authorization Code.
+        smb_code:
+          type: string
+          format: base64url
+          description: Authorization Code für die SMC-B.
+        smb_code_verifier:
+          type: string
+          format: base64url
+          minLength: 43
+          maxLength: 128
+          description: PKCE Code Verifier zum SMC-B Authorization Code.
+        origin:
+          type: string
+          format: uri
+          description: Vertrauenswürdiger Origin der WebApp.
+        dpop_proof:
+          type: string
+          format: jwt
+          description: >-
+            Frisch erzeugter Proof-JWT für POST /token-upgrade, signiert mit
+            dem clientseitigen ML-DSA-44-Schlüssel.
+    steps:
+      - stepId: createAuthorizationHandoverStep
+        description: >-
+          AVS ruft den Proxy mit x-useragent sowie den HBA- und
+          SMC-B-Code/Verifier-Query-Parametern auf. Der Proxy tauscht beide
+          Paare beim IDP aus und erzeugt einen einmalig verwendbaren
+          handover_code. Bei HTTP 429 werden die Codes garantiert nicht
+          eingelöst und der Aufruf kann sicher wiederholt werden. Andere
+          Fehler werden nicht automatisch wiederholt, da die Codes bereits
+          verarbeitet worden sein können.
+        operationId: authorization.createAuthorizationHandover
+        parameters:
+          - name: x-useragent
+            in: header
+            value: $inputs.x_useragent
+          - name: "hba[code]"
+            in: query
+            value: $inputs.hba_code
+          - name: "hbacv[code_verifier]"
+            in: query
+            value: $inputs.hba_code_verifier
+          - name: "smb[code]"
+            in: query
+            value: $inputs.smb_code
+          - name: "smbcv[code_verifier]"
+            in: query
+            value: $inputs.smb_code_verifier
+        successCriteria:
+          - condition: $statusCode == 200
+        onFailure:
+          - name: stopOnInvalidHandoverRequest
+            criteria:
+              - condition: $statusCode == 400
+            type: end
+          - name: stopOnInvalidAuthorizationCode
+            criteria:
+              - condition: $statusCode == 401
+            type: end
+          - name: stopOnUnauthorizedAvs
+            criteria:
+              - condition: $statusCode == 403
+            type: end
+          - name: stopOnUsedAuthorizationCode
+            criteria:
+              - condition: $statusCode == 409
+            type: end
+          - name: retryOnHandoverRateLimit
+            criteria:
+              - condition: $statusCode == 429
+            type: retry
+            retryAfter: 5
+            retryLimit: 3
+          - name: stopOnHandoverServerError
+            criteria:
+              - condition: $statusCode == 500
+            type: end
+          - name: stopOnHandoverServiceUnavailable
+            criteria:
+              - condition: $statusCode == 503
+            type: end
+          - name: stopOnHandoverFailure
+            type: end
+        outputs:
+          handover_code: $response.body#/handover_code
+
+      - stepId: createCookieHandoffStep
+        description: >-
+          Der Browser löst den handover_code ein. Der Proxy antwortet mit
+          HTTP 302, setzt das kurzlebige bootstrap_session-Cookie und leitet
+          zur WebApp weiter. Der Browser-Cookie-Store hält das Cookie für den
+          folgenden Token-Upgrade-Aufruf bereit. Bei HTTP 429 wird der Code
+          garantiert nicht verbraucht; dieser Fall kann sicher wiederholt werden.
+        operationId: authorization.createCookieHandoff
+        parameters:
+          - name: code
+            in: query
+            value: $steps.createAuthorizationHandoverStep.outputs.handover_code
+        successCriteria:
+          - condition: $statusCode == 302
+        onFailure:
+          - name: stopOnInvalidCookieHandoffRequest
+            criteria:
+              - condition: $statusCode == 400
+            type: end
+          - name: stopOnInvalidHandoverCode
+            criteria:
+              - condition: $statusCode == 401
+            type: end
+          - name: stopOnForbiddenCookieHandoff
+            criteria:
+              - condition: $statusCode == 403
+            type: end
+          - name: stopWhenAuthorizationTaskNotFound
+            criteria:
+              - condition: $statusCode == 404
+            type: end
+          - name: stopOnExpiredOrConsumedHandoverCode
+            criteria:
+              - condition: $statusCode == 410
+            type: end
+          - name: retryOnTooManyRequests
+            criteria:
+              - condition: $statusCode == 429
+            type: retry
+            retryAfter: 5
+            retryLimit: 3
+          - name: stopOnCookieHandoffServerError
+            criteria:
+              - condition: $statusCode == 500
+            type: end
+          - name: stopOnCookieHandoffServiceUnavailable
+            criteria:
+              - condition: $statusCode == 503
+            type: end
+          - name: stopOnCookieHandoffFailure
+            type: end
+
+      - stepId: upgradeBootstrapSessionStep
+        description: >-
+          Die WebApp erzeugt ein ML-DSA-44-Schlüsselpaar und einen frischen
+          DPoP-Proof-JWT mit typ=dpop+jwt, alg=ML-DSA-44, öffentlichem
+          AKP-JWK sowie jti, htm, htu und iat. Der Browser sendet das
+          bootstrap_session-Cookie automatisch mit. Der Proxy validiert
+          Proof, Origin und Session, bindet das Access-Token über den
+          JWK-Thumbprint und entwertet die Bootstrap-Session. Die WebApp hält
+          das Access-Token ausschließlich im Arbeitsspeicher. Bei HTTP 429
+          wird die Session garantiert nicht verbraucht; dieser Fall kann
+          sicher wiederholt werden. Für 500/503 gibt es keine
+          Wiederholungsgarantie.
+        operationId: authorization.upgradeBootstrapSession
+        parameters:
+          - name: Origin
+            in: header
+            value: $inputs.origin
+          - name: DPoP
+            in: header
+            value: $inputs.dpop_proof
+        successCriteria:
+          - condition: $statusCode == 200
+        onFailure:
+          - name: stopOnInvalidTokenUpgradeRequest
+            criteria:
+              - condition: $statusCode == 400
+            type: end
+          - name: stopOnMissingOrInvalidBootstrapSession
+            criteria:
+              - condition: $statusCode == 401
+            type: end
+          - name: stopOnForbiddenOrigin
+            criteria:
+              - condition: $statusCode == 403
+            type: end
+          - name: stopOnConsumedBootstrapSession
+            criteria:
+              - condition: $statusCode == 409
+            type: end
+          - name: stopOnUnsupportedContentType
+            criteria:
+              - condition: $statusCode == 415
+            type: end
+          - name: retryOnTokenUpgradeRateLimit
+            criteria:
+              - condition: $statusCode == 429
+            type: retry
+            retryAfter: 5
+            retryLimit: 3
+          - name: stopOnTokenUpgradeServerError
+            criteria:
+              - condition: $statusCode == 500
+            type: end
+          - name: stopOnTokenUpgradeServiceUnavailable
+            criteria:
+              - condition: $statusCode == 503
+            type: end
+          - name: stopOnTokenUpgradeFailure
+            type: end
