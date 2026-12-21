@@ -15,11 +15,39 @@ components:
       x-gem-subdomains: 
         - $ref: './subdomains.yaml#/subdomains/authentication-authorization'
       x-gem-medical-personal-information: false
-      description: "Asymm. Schlüsselpaar als Grundlage für die Generierung von DPoP-Tokens"
+      description: >-
+        Flüchtiges, clientseitiges ML-DSA-44-Schlüsselpaar für DPoP-Proofs.
+        Der öffentliche Schlüssel wird als JWK im DPoP-Proof übertragen;
+        sein JWK-Thumbprint bindet das Access-Token an den privaten Schlüssel.
+      required: [id, PrK, PuK, jwk_thumbprint]
       properties:
         id: { type: string, format: uuid }
-        PrK: { type: string }
-        PuK: { type: string }
+        PrK:
+          type: string
+          description: >-
+            Referenz auf den privaten ML-DSA-44-Schlüssel. Nicht exportieren,
+            nicht persistieren und ausschließlich im flüchtigen Speicher halten.
+        PuK:
+          type: object
+          description: Öffentlicher AKP-JWK, der im DPoP-Proof-JWT übertragen wird.
+          required: [kty, alg, pub]
+          properties:
+            kty:
+              type: string
+              enum: [AKP]
+            alg:
+              type: string
+              enum: [ML-DSA-44]
+            pub:
+              type: string
+              format: base64url
+              description: URL-safe Base64-kodierte öffentliche ML-DSA-44-Schlüsseldaten.
+        jwk_thumbprint:
+          type: string
+          format: base64url
+          description: >-
+            JWK-Thumbprint des PuK gemäß RFC 7638/RFC 9964; wird als cnf.jkt
+            zur DPoP-Bindung des Access-Tokens verwendet.
 
     IdentityAssertion:
       type: object

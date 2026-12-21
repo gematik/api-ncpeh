@@ -195,9 +195,9 @@ paths:
         Wird von der WebApp im Browser aufgerufen. Der Browser sendet das
         bootstrap_session-Cookie automatisch mit und sendet einen DPoP-Proof
         im HTTP-Header. Der Proxy validiert den Proof einschließlich Signatur
-        und öffentlichem JWK, prüft Bootstrap-Session und Origin und bindet
-        das Access-Token an den JWK-Thumbprint. Die Bootstrap-Session wird
-        dabei entwertet.
+        und öffentlichem ML-DSA-44-AKP-JWK, prüft Bootstrap-Session und Origin
+        und bindet das Access-Token an den JWK-Thumbprint. Die Bootstrap-Session
+        wird dabei entwertet.
       operationId: upgradeBootstrapSession
       security:
         - BootstrapSession: []
@@ -214,7 +214,7 @@ paths:
           required: true
           description: >-
             Signierter DPoP-Proof-JWT gemäß RFC 9449. Der JOSE-Header enthält
-            typ=dpop+jwt, einen asymmetrischen alg und das öffentliche jwk;
+            typ=dpop+jwt, alg=ML-DSA-44 und das öffentliche AKP-jwk;
             der Proof enthält htm, htu, iat und jti.
           schema:
             type: string
