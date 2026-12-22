@@ -313,6 +313,7 @@ components:
       required: [id, ncpehprx_access_token, IdA_raw, ASL-Channel-ID-1, ASL-Channel-ID-2]
       properties:
         ncpehprx_access_token: { type: string, format: jwt, description: "DPoP-gebundenes Access-Token der WebApp für den Zugriff auf den NCPeH-Proxy" }
+        dpop_jwk_thumbprint: { type: string, description: "JWK-Thumbprint des öffentlichen DPoP-Schlüssels aus cnf.jkt" }
         ASL-Channel-ID-1: { type: string, description: "ZETA-ASL-CID des ersten ASL-Kanals (ASL-Kanal 1) zwischen WebApp (ASL-Client) und HTTP-Proxy (ASL-Server)" }
         ASL-Channel-ID-2: { type: string, description: "ZETA-ASL-CID des zweiten ASL-Kanals (ASL-Kanal 2) zwischen HTTP-Proxy (ASL-Client) und VAU des NCPeH-FD (ASL-Server)" }
 
