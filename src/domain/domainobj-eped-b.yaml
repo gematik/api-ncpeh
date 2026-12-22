@@ -229,13 +229,32 @@ components:
       x-gem-subdomains: 
         - $ref: './subdomains.yaml#/subdomains/patient-identification-retrieval'
       x-gem-medical-personal-information: true
-      description: "XML-Objekt mit den aus der ISM erfassten Identitätsmerkmalen des EU-Bürgers, konform zum Element PRPA_MT201306UV02.ParameterList gemäß [PRPA_MT201306UV02.xsd]. Wird im Client (EU-Webportal) erzeugt und im NCPeH-Proxy validiert."
+      description: "XML-Objekt mit den aus der ISM erfassten Identitätsmerkmalen des EU-Bürgers. Die fachliche Struktur des XML-Objektes basiert auf dem HL7-v3-Nachrichtenmodell PRPA_MT201306UV02 ('Patient Registry Query by Demographics') gemäß [ITI-55] und ist ausschließlich konform zum Element PRPA_MT201306UV02.ParameterList entsprechend den Vorgaben des zugehörigen XSD‑Schemas [PRPA_MT201306UV02.xsd]. Wird im Client (EU-Webportal) erzeugt und im NCPeH-Proxy validiert."
       required: [ParameterList]
       properties:
         ParameterList:
           type: string
           contentMediaType: application/xml
           description: "XML-Repräsentation des Elements PRPA_MT201306UV02.ParameterList"
+
+    DocumentSearchParameterList:
+      type: object
+      x-gem-object-type: "ValueObject"
+      x-gem-subdomains: 
+        - $ref: './subdomains.yaml#/subdomains/prescription-display'
+      x-gem-medical-personal-information: false
+      description: "Objekt mit den aus der ISM erfassten Zugriffsinformationen zur Dokumentensuche eines EU-Bürgers."
+      properties:
+        prescriptionId:
+          type: string
+          description: "Prescription Identifier gemäß [eHDSI_SAML_Profile#'Patient Identity and Treatment Context Attributes'], siehe Attribut 'eHDSI Document Identifiers'."
+        pinCode:
+          type: string
+          description: "PIN-Code gemäß [eHDSI_SAML_Profile#'Patient Identity and Treatment Context Attributes'], siehe Attribut 'eHDSI Document Identifiers'."
+      required:
+        - prescriptionId
+        - pinCode
+      additionalProperties: false
 
     PatientIdentificationQuery:
       type: object
