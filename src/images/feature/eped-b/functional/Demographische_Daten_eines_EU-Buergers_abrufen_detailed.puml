@@ -166,6 +166,7 @@ end
     end note
     HTTP_Proxy -> HTTP_Proxy: Schema transformieren für PatientSearchParameterList (PatientSearchParameterList, PRPA_MT201306UV02.xsd) :PRPA_MT201306UV02_transformed.xsd
     HTTP_Proxy -> HTTP_Proxy: XML-Objekt PatientSearchParameterList validieren (PatientSearchParameterList, CountryCode, PRPA_MT201306UV02_transformed.xsd) :PatientIdentificationQuery
+    HTTP_Proxy -> HTTP_Proxy: XML-Objekt PatientSearchParameterList gegen ISM auf Vollständigkeit prüfen(PatientSearchParameterList, ism_coutry_a)
     end
 
 
@@ -187,7 +188,8 @@ note left
     Hinweis: LoincCode entfällt als Parameter, da eine dedizierte
     Schnittstellenoperation für PatientIdent verwendet wird.
 end note
-NCPeH -> NCPeH: Autorisierung des LE-DE zum Abruf der demographischen Daten prüfen(IdentityAssertion)
+NCPeH -> NCPeH: Zulässigkeit des grenzüberschreitenden Datenaustausches mit Land-A prüfen(CountryCode, Identifier für Patient Identification)
+NCPeH -> NCPeH: Autorisierung des LE-DE zum Abruf der demographischen Daten prüfen(IdentityAssertion, Identifier für Patient Identification)
 'NCPeH -> NCPeH: ISM des Land-A laden() :ism_coutry_a
 'NCPeH -> NCPeH: Suchparameter aus API-Request gegen ISM prüfen(PatientSearchParameterList, ism_coutry_a)
 NCPeH -> NCPeH: Identitätsmerkmale auf Einschränkungen aus eHDSI_XCPD_Profile#2.1.2 prüfen(PatientSearchParameterList)
@@ -210,14 +212,14 @@ NCPeH -> NCPeH: queryByParameters aus ControlActProcess auf Eindeutigkeit mit Id
 
 alt Validierungen ab QueryAck-Auswertung erfolgreich (eindeutiger Treffer, keine Fehler)
 
-    NCPeH -> NCPeH: patient komplett extrahieren(xcpd_response) :patient, :patient_identifier
+    NCPeH -> NCPeH: patient-Element extrahieren(xcpd_response) :patient, :patient_identifier
     note left
         Extraktion des vollständigen XML-Elements ""patient""
         (inkl. ""id"", ""statusCode"", ""patientPerson""
         und ggf. auch ""subjectOf1/queryMatchObservation"") gemäß
         eHDSI_XCPD_Profile#2.3.1 / PRPA_MT201310UV02.
     end note
-    NCPeH -> NCPeH: patient komplett in FHIR-Bundle integrieren(patient) :Payload
+    NCPeH -> NCPeH: patient als Payload bestimmen(patient) :Payload
     NCPeH -> NCPeH: Non-Repudiation of Origin speichern()
     NCPeH -> NCPeH: AuditTrailEntry nach ID Mapping Audit Schema erstellen(patient_identifier) :AuditTrailEntry
     note left #Yellow
